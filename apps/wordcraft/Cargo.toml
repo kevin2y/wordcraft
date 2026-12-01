@@ -87,6 +87,9 @@ clipboard-win = { version = "5.4", features = ["std"] }
 # At the same craft-libs commit as the workspace's crates: `printer_queues`, the printer list that
 # asks no driver (#5710, storytold/craft-libs#618), and `submit_cancellable` (storytold/craft-libs#622).
 craft-print = { git = "https://github.com/storytold/craft-libs", rev = "93dac78c93a7f1fd66e2022edeb089233b1dc45a" }
+# Local socket endpoint, token auth and instance discovery for one desktop process: a file opened
+# from the shell is handed to the running app instead of starting a second one. Native only.
+craft-ipc = { git = "https://github.com/storytold/craft-libs", rev = "93dac78c93a7f1fd66e2022edeb089233b1dc45a", version = "=0.1.0" }
 rfd = { workspace = true }
 # Waits for an `rfd::AsyncFileDialog` on a background thread (the dialogs don't block the UI, #94);
 # rfd itself already depends on it.

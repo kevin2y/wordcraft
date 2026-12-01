@@ -1,6 +1,6 @@
 # Control protocol
 
-> **Last updated:** 2026-11-14 · read-only PDF commands (`ui.pdf.*`) and reading-position restore (`ui.viewPosition`); Correct the force-close request envelope and document the optional command search parameter; command behavior unchanged. #6146: scroll speed preferences (`ui.scrollSpeed`, `ui.touchpadScrollSpeed`); #6159: refuse ui.screenshot on secondary document windows and support root window selection with view.switchWindows.
+> **Last updated:** 2026-12-01 · the app also publishes a private craft-ipc instance record: files opened from the shell arrive as `app.activate` and are dispatched through this same request queue; an endpoint is only usable by the same user, with a token from the record. Previously: read-only PDF commands (`ui.pdf.*`) and reading-position restore (`ui.viewPosition`); Correct the force-close request envelope and document the optional command search parameter; command behavior unchanged. #6146: scroll speed preferences (`ui.scrollSpeed`, `ui.touchpadScrollSpeed`); #6159: refuse ui.screenshot on secondary document windows and support root window selection with view.switchWindows.
 
 Start the app with a control port: `wordcraft --control 7981` (or `WORDCRAFT_CONTROL_PORT=7981`).
 A missing or invalid port after `--control` (not 1–65535) prints an error and exits with status 2.
@@ -15,6 +15,13 @@ It listens on `127.0.0.1` only. Send one JSON object per line, with the window's
 Errors come back as `{"id": …, "ok": false, "error": "message"}`. A failed command leaves the
 document unchanged. A line that isn't valid JSON gets one error reply, then the server closes the
 connection (so an HTTP request sent to the port can't run a command); reconnect to continue.
+
+A normal launch also publishes a private [craft-ipc](https://github.com/storytold/craft-libs/tree/main/crates/ipc)
+instance record in the per-user Craft runtime directory (`WORDCRAFT_PROFILE_DIR/ipc` for an isolated
+profile). A later `wordcraft file.docx` connects to that endpoint and sends `app.activate` with
+`{"open":{"files":[…]}}`; the first process opens those paths through the same request queue and
+comes forward, and the second exits. `--control`, `--sample` and `WORDCRAFT_NO_PREFS` start
+independent instances without that claim.
 
 ## Keys
 

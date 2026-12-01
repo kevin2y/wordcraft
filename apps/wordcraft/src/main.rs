@@ -28,6 +28,7 @@ mod portal_save;
 mod prefs_merge;
 mod print;
 mod region;
+mod single_instance;
 #[cfg(target_os = "macos")]
 mod traffic_lights;
 
@@ -39,8 +40,8 @@ use wordcraft_ui_egui::{
 
 /// The app, the restored window geometry (or, with none, the default: no position) until the
 /// first frame that knows the monitor has checked it, the control server's key file (removed on
-/// exit), the file dialogs the app asked for, this frame's raw host window state and, on macOS,
-/// the documents opened from Finder.
+/// exit), the file dialogs the app asked for, this frame's raw host window state, the documents
+/// opened from Finder on macOS, and this process's single-instance claim.
 struct App(
     WordApp,
     Option<WindowGeometry>,
@@ -50,7 +51,27 @@ struct App(
     // a hidden logic tick.
     RawWindowState,
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
+    single_instance::SingleInstance,
 );
+
+impl App {
+    #[cfg(target_os = "macos")]
+    fn single(&self) -> &single_instance::SingleInstance {
+        &self.6
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn single(&self) -> &single_instance::SingleInstance {
+        &self.5
+    }
+    #[cfg(target_os = "macos")]
+    fn single_mut(&mut self) -> &mut single_instance::SingleInstance {
+        &mut self.6
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn single_mut(&mut self) -> &mut single_instance::SingleInstance {
+        &mut self.5
+    }
+}
 
 impl eframe::App for App {
     /// Advances one desktop frame: polls Finder events on macOS, runs the app and its file dialogs,
@@ -59,6 +80,25 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.5, &mut self.0, ctx);
+        // Files from another process go through the same platform open path as a double-click.
+        // Answer after the editor has taken them: the sending process waits for this, bounded.
+        for request in self.single().take_requests() {
+            for file in &request.files {
+                match file.to_str() {
+                    Some(name) => {
+                        if let Err(e) = self.0.open_from_platform(name, None) {
+                            self.0.report_open_failure(name, &e);
+                        }
+                    }
+                    None => open_non_unicode(&mut self.0, file),
+                }
+            }
+            let viewport = self.0.active_viewport();
+            ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
+            ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            let _ = request.ack.send(());
+            ctx.request_repaint();
+        }
         self.0.logic(ctx);
         self.3.show(frame);
         let mut window = self.4;
@@ -111,7 +151,7 @@ impl eframe::App for App {
             {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.0.quit_requested = false;
-                schedule_macos_terminate(&mut self.0, self.2.as_ref());
+                schedule_macos_terminate(&mut self.0, self.2.as_ref(), self.single_mut());
             }
             #[cfg(not(target_os = "macos"))]
             if self.0.quit_requested {
@@ -140,6 +180,7 @@ impl eframe::App for App {
         if let Some(key_file) = &self.2 {
             key_file.remove();
         }
+        self.single_mut().shutdown();
         self.0.start_pending_update();
     }
 }
@@ -183,7 +224,7 @@ fn monitor_geometry(frame: &eframe::Frame, pixels_per_point: f32) -> (Option<boo
 /// removed first, as `on_exit` does, because a fallback [`std::process::exit`]
 /// skips `on_exit`. A second close while a quit is already scheduled is ignored.
 #[cfg(target_os = "macos")]
-fn schedule_macos_terminate(app: &mut WordApp, key_file: Option<&control_server::KeyFile>) {
+fn schedule_macos_terminate(app: &mut WordApp, key_file: Option<&control_server::KeyFile>, single: &mut single_instance::SingleInstance) {
     use std::sync::atomic::{AtomicBool, Ordering};
     if app.printing.busy() {
         return;
@@ -202,6 +243,7 @@ fn schedule_macos_terminate(app: &mut WordApp, key_file: Option<&control_server:
     if let Some(key_file) = key_file {
         key_file.remove();
     }
+    single.shutdown();
     // `terminate:` ends the process without dropping the app, so a ready update's helper starts here.
     app.start_pending_update();
     dispatch2::DispatchQueue::main().exec_async(|| {
@@ -499,11 +541,13 @@ USAGE:
   wordcraft [--sample] [--control PORT] [FILE…]
 
 OPTIONS:
-  --sample            open the sample document
+  --sample            open the sample document in a separate instance
   --control PORT      start the localhost control server on PORT, for agents and scripts
-                      (or set WORDCRAFT_CONTROL_PORT); see docs/control-protocol.md
+                      (or set WORDCRAFT_CONTROL_PORT); separate instance; see docs/control-protocol.md
   --version           print the version
   -h, --help          print this help
+
+Files named here, including a shell's Open verb, open in the running WordCraft instance.
 ";
 
 /// The commit the build came from (short), or `dev`.
@@ -634,6 +678,17 @@ fn main() -> eframe::Result {
         let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("wordcraft: --control needs a port number from 1 to 65535{got}\n"));
         std::process::exit(2);
     }
+    // A shell-opened file belongs in the running window, not in a second process. An explicit
+    // control channel or sample is a request for an independent instance, so those stay alone.
+    let single = if control_port.is_none() && !sample && prefs_enabled() {
+        let shell_files = files.iter().map(std::path::PathBuf::from).chain(other_files.iter().cloned()).collect::<Vec<_>>();
+        match single_instance::claim(&shell_files) {
+            single_instance::Claim::Forwarded => return Ok(()),
+            single_instance::Claim::Primary(instance) => instance,
+        }
+    } else {
+        Box::new(single_instance::unmanaged())
+    };
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Records logged until now are written to it
     // first. Runs without preferences (agents' test runs) log to standard error only, so they
@@ -710,6 +765,7 @@ fn main() -> eframe::Result {
         "WordCraft",
         options,
         Box::new(move |cc| {
+            let mut single = *single;
             // The system region picks the new document's paper, the units and the decimal
             // separator (#838).
             let region = region::system();
@@ -751,13 +807,18 @@ fn main() -> eframe::Result {
                 log::info!("title bar: {bar:?}");
                 app.mac_titlebar = bar;
             }
+            // Both control transports feed one UI queue: the optional --control TCP server and
+            // the single-instance endpoint other processes use to hand us files.
+            let (control_tx, control_rx) = std::sync::mpsc::channel();
+            app = app.with_control(control_rx);
             let mut key_file = None;
             if let Some(port) = control_port
-                && let Some((rx, file)) = control_server::start(port, cc.egui_ctx.clone(), wordcraft_control_key::settings_dir().as_deref())
+                && let Some(file) =
+                    control_server::start_shared(port, cc.egui_ctx.clone(), wordcraft_control_key::settings_dir().as_deref(), control_tx.clone())
             {
-                app = app.with_control(rx);
                 key_file = file;
             }
+            single.start(&cc.egui_ctx, control_tx);
             // Nothing to open (no files, no sample, no control channel driving the editor): start
             // on File › Home, as Word does (#766), unless the Start screen option is off. Files
             // macOS hands over later open on top of it and close it (`apple_events`).
@@ -782,6 +843,7 @@ fn main() -> eframe::Result {
                 RawWindowState::default(),
                 #[cfg(target_os = "macos")]
                 apple_events.connect(&cc.egui_ctx),
+                single,
             )))
         }),
     )
