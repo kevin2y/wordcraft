@@ -1,6 +1,6 @@
 # WordCraft roadmap
 
-> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-11-12 · **Change:** minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
+> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-12-09 · **Change:** trivial (a file opened from the shell restores the running window when it is minimized); previously minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
 > **CLI path update:** 2026-11-04 · Options before a non-Unicode input filename no longer make the CLI reject that filename; text option values still require Unicode; `run --file` and `run --script` retain native paths. No ranked gap or readiness estimate changes.
 > **Floating anchor row segments:** 2026-11-07 · A floating anchor after a manual page/column break counts visible content on the far side of the same wrapped row. Marker-only cover anchors retain their previous-page rule. Synthetic picture spacing, placement and history controls; no new native Word measurement. Readiness estimates unchanged.
 
@@ -150,6 +150,8 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
    (20–30 h).
 
 ## Progress log
+
+- 2026-12-09: Opening a document from the shell now restores the running WordCraft window when it is minimized, then focuses it. `ViewportCommand::Focus` alone did not unminimize it; the shell-opened file path now sends `Minimized(false)` first. Readiness estimates unchanged.
 
 - 2026-12-01: A document opened from the shell (file-manager double-click, Open With, `wordcraft file.docx`) uses the running desktop instance instead of starting another process. The first process claims an app-wide lock and publishes a craft-ipc endpoint; a later launch forwards its paths there, opens them through the existing file-open command and brings that window forward. An explicit `--control` or `--sample` stays independent. Readiness estimates unchanged.
 
@@ -919,6 +921,8 @@ MATH glyphs that reference the same construction now share its immutable variant
 
 ## Revision history
 
+> 2026-12-09 · Progress log: a file opened from the shell restores the running window when minimized before focusing it.
+>
 > 2026-12-01 · Progress log: a file opened from the shell is handed to the running desktop instance over a private craft-ipc endpoint, and that window comes forward; `--control` and `--sample` remain independent.
 >
 > 2026-11-08 · Progress log: `convert --strict` refuses a PDF or PNG that would silently lack a character or a picture (#6005).

@@ -94,8 +94,12 @@ impl eframe::App for App {
                 }
             }
             let viewport = self.0.active_viewport();
-            ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
-            ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            // The active document viewport may be a different native window from the one the
+            // user minimized. Restoring ROOT is harmless when it isn't minimized.
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, root_restore_command());
+            for command in activation_commands() {
+                ctx.send_viewport_cmd_to(viewport, command);
+            }
             let _ = request.ack.send(());
             ctx.request_repaint();
         }
@@ -182,6 +186,48 @@ impl eframe::App for App {
         }
         self.single_mut().shutdown();
         self.0.start_pending_update();
+    }
+}
+
+/// Restore the root window, which can be minimized while another document viewport is active.
+fn root_restore_command() -> egui::ViewportCommand {
+    egui::ViewportCommand::Minimized(false)
+}
+
+/// Commands that make a window receiving files from another process come forward.
+///
+/// `ViewportCommand::Focus` only calls `focus_window()`, which does not unminimize a window.
+/// Restore first so a file opened from the shell is visible even when WordCraft was minimized.
+fn activation_commands() -> [egui::ViewportCommand; 3] {
+    [
+        egui::ViewportCommand::Minimized(false),
+        egui::ViewportCommand::Focus,
+        egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
+    ]
+}
+
+#[cfg(test)]
+mod forwarded_file_tests {
+    use super::{activation_commands, root_restore_command};
+
+    #[test]
+    fn the_root_window_is_restored_as_well_as_the_active_viewport() {
+        assert_eq!(root_restore_command(), egui::ViewportCommand::Minimized(false));
+        assert_eq!(activation_commands()[0], egui::ViewportCommand::Minimized(false), "the active document viewport must be restored too");
+    }
+
+    #[test]
+    fn a_forwarded_file_restores_the_window_before_focusing_it() {
+        let commands = activation_commands();
+        assert_eq!(
+            commands,
+            [
+                egui::ViewportCommand::Minimized(false),
+                egui::ViewportCommand::Focus,
+                egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
+            ],
+            "a minimized window must be restored before Focus, which cannot unminimize it"
+        );
     }
 }
 
