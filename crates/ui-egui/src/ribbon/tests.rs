@@ -768,7 +768,7 @@ fn tab_strip_never_overlaps_the_right_buttons() {
                 assert!(r.right() <= width + 0.5, "{lang} {width}: {tab} {r:?} past the window");
                 assert!(buttons.iter().all(|b| !b.intersects(r)), "{lang} {width}: {tab} {r:?} under {buttons:?}");
             }
-            assert!(h.query_by_label(tl!("File")).is_some(), "{lang} {width}: File stays on the strip");
+            assert!(h.query_by_label(tl!("File")).is_none(), "{lang} {width}: File is not on the strip");
         }
     }
 }

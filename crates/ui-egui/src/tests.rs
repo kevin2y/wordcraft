@@ -850,10 +850,10 @@ fn empty_window_ribbon_tabs_reach_the_start_screen() {
     h.run_steps(4);
     assert!(!h.state().ui.backstage, "the empty window");
     assert!(!h.state().has_document(), "with no document");
-    // File, the first tab, is live and reaches the Start screen.
-    h.get_by_label("File").click();
+    // The title bar's WordCraft tab is live and reaches the Start screen.
+    h.get_by_label("WordCraft").click();
     h.run_steps(4);
-    assert!(h.state().ui.backstage && h.state().ui.backstage_page == "home", "File reaches the Start screen");
+    assert!(h.state().ui.backstage && h.state().ui.backstage_page == "home", "the WordCraft tab reaches the Start screen");
     assert!(h.query_by_label("Blank document").is_some(), "where a document can be made");
 }
 

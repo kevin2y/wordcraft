@@ -2200,9 +2200,9 @@ fn modal_dialogs_block_the_window_behind_them() {
     assert_eq!(body(&h), "Kilns", "typing doesn't reach the document");
     assert_eq!(picks.get(), 0, "Mod+O opens nothing");
     h.run_steps(2);
-    h.get_by_label("File").click();
+    h.get_by_label("WordCraft").click();
     h.run_steps(4);
-    assert!(!h.state().ui.backstage, "File doesn't open");
+    assert!(!h.state().ui.backstage, "the WordCraft tab doesn't open behind the modal dialog");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click();
     h.run_steps(4);
     assert!(h.state().dialog.is_none(), "Cancel closes the dialog");
@@ -2211,9 +2211,9 @@ fn modal_dialogs_block_the_window_behind_them() {
     assert_eq!(body(&h), "Kilns!", "the document takes typing again");
 
     open(&mut h, "find");
-    h.get_by_label("File").click();
+    h.get_by_label("WordCraft").click();
     h.run_steps(4);
-    assert!(h.state().ui.backstage, "File opens beside Find");
+    assert!(h.state().ui.backstage, "the WordCraft tab opens beside Find");
 }
 
 /// #3859: a press beside a modal dialog nudges it, so the user sees why nothing behind it
@@ -2334,17 +2334,17 @@ fn a_modal_dialog_takes_the_keyboard_from_a_button_behind_it() {
     use egui_kittest::kittest::Queryable;
     let mut h = app_harness(WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default()));
     h.run_steps(6);
-    h.get_by_label("File").focus();
+    h.get_by_label("WordCraft").focus();
     h.run_steps(2);
     let file = h.ctx.memory(|m| m.focused());
-    assert!(file.is_some(), "the File button has the keyboard");
+    assert!(file.is_some(), "the WordCraft tab has the keyboard");
     let font = Dialog::open("font", h.state_mut());
     h.state_mut().dialog = font;
     h.run_steps(2);
-    assert_ne!(h.ctx.memory(|m| m.focused()), file, "the button lets the keyboard go");
+    assert_ne!(h.ctx.memory(|m| m.focused()), file, "the tab lets the keyboard go");
     h.key_press(egui::Key::Space);
     h.run_steps(2);
-    assert!(!h.state().ui.backstage, "Space doesn't press File behind the dialog");
+    assert!(!h.state().ui.backstage, "Space doesn't press the WordCraft tab behind the dialog");
 }
 
 /// #3859: the page's context menu closes when a modal dialog opens from the keyboard (Ctrl+D),
