@@ -3,6 +3,13 @@ use egui_kittest::kittest::Queryable;
 
 mod perf;
 
+/// Release checks and download prompts must use the configured fork, not the upstream suite repo.
+#[test]
+fn update_check_uses_the_configured_fork() {
+    assert_eq!(UPDATE_APP.repo, "kevin2y/wordcraft");
+    assert_eq!(UPDATE_APP.releases_url(), "https://github.com/kevin2y/wordcraft/releases");
+}
+
 fn mod_key(key: egui::Key) -> egui::Event {
     egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }
 }
